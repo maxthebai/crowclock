@@ -5,6 +5,7 @@ Google Calendar → Einstellungen → Kalender auswählen → "Privatadresse im 
 from __future__ import annotations
 
 import datetime as dt
+import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
@@ -56,8 +57,11 @@ def fetch(cfg: dict, tz: ZoneInfo, today: dt.date) -> list[Event]:
             req = urllib.request.Request(url, headers={"User-Agent": "crowclock"})
             with urllib.request.urlopen(req, timeout=20) as r:
                 events += parse(r.read(), name, tz, today - dt.timedelta(days=1), today + dt.timedelta(days=3))
+        except urllib.error.HTTPError as e:
+            hint = {404: "Adresse falsch oder nicht die Privatadresse", 403: "kein Zugriff, Privatadresse nehmen"}
+            errors.append(f"{name}: HTTP {e.code} ({hint.get(e.code, e.reason)})")
         except Exception as e:  # noqa: BLE001 – ein kaputter Kalender soll die anderen nicht stoppen
-            errors.append(f"{name}: {type(e).__name__}")
+            errors.append(f"{name}: {type(e).__name__}: {e}"[:120])
     if errors and not events:
         raise RuntimeError(", ".join(errors))
     events.sort(key=lambda e: e.start)
