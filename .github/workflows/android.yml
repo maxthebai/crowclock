@@ -1,0 +1,40 @@
+name: Android-App
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: APK bauen
+        run: gradle -p android :app:assembleRelease --no-daemon
+      - name: APK umbenennen
+        run: cp android/app/build/outputs/apk/release/app-release.apk CrowClock.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CrowClock-apk
+          path: CrowClock.apk
+      - name: Als Release "app-latest" veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app-latest --yes --cleanup-tag || true
+          gh release create app-latest CrowClock.apk \
+            --title "CrowClock-App (Build ${{ github.run_number }})" \
+            --notes "Neueste Android-App, automatisch gebaut aus ${{ github.sha }}. Auf dem Handy herunterladen und installieren." \
+            --latest

@@ -1,0 +1,55 @@
+# E-Paper-Dashboard – Konfiguration
+# Kopieren nach config.toml und ausfüllen. config.toml NICHT ins Git committen (Zugangsdaten!).
+
+# true = Beispieldaten statt echter APIs (zum Testen des Layouts)
+demo = false
+
+[server]
+host = "0.0.0.0"
+port = 8080
+# Optional: Zugriffsschutz. Das CrowPanel hängt dann ?token=... an jede Anfrage.
+token = ""
+
+[display]
+timezone = "Europe/Berlin"
+# Ab wann an Schultagen der Stundenplan (Morgens-Ansicht) erscheint.
+# Davor zeigt das Display die große Uhr mit "HEUTE SCHULE".
+morning_from = "05:30"
+# Rechtes Widget: "auto" = Musik, wenn auf dem Handy etwas läuft, sonst Uptime; "music"; "uptime"
+right_widget = "auto"
+
+[untis]
+server = "rbgl.webuntis.com"
+school = "rbgl"
+user = "max.baiker"
+# Schlüssel aus WebUntis: Profil -> Freigaben -> "Zugriff über Untis Mobile"
+key = ""
+interval_min = 10
+days_ahead = 14
+
+[weather]
+name = "Langenau"
+latitude = 48.4967
+longitude = 10.1183
+interval_min = 30
+
+[uptime]
+# UptimeRobot: Integrations & API -> Read-only API Key
+api_key = ""
+interval_min = 5
+ratio_days = 30
+# Optional: nur diese Monitore, in dieser Reihenfolge (Namen wie in UptimeRobot)
+# include = ["infra-max.de", "Pangolin", "mast.rbg-l.de"]
+# Optional: kürzere Anzeigenamen
+# [uptime.rename]
+# "lebkuchen.infra-max.de" = "Lebkuchen"
+
+[media]
+# Musik vom Handy (Android-App "CrowClock"). Die App nutzt denselben Token wie [server].
+enabled = true
+# So lange bleibt ein pausierter Titel sichtbar (Minuten), danach wieder Uptime
+paused_keep_min = 30
+# Kommt so lange (Minuten) nichts vom Handy, gilt "läuft gerade" als veraltet
+stale_min = 3
+# Bei laufender Musik fragt das Display alle so viele Sekunden nach (neuer Titel erscheint schneller)
+check_s = 15
