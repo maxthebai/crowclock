@@ -12,6 +12,7 @@ import html
 import io
 import json
 import logging
+import os
 import sys
 import threading
 import time
@@ -285,7 +286,9 @@ def main():
     app.refresh()
     threading.Thread(target=app.loop, daemon=True).start()
     s = cfg.get("server", {})
-    host, port = s.get("host", "0.0.0.0"), int(s.get("port", 8080))
+    host = s.get("host", "0.0.0.0")
+    # In Docker legt docker-compose.yml den internen Port fest; der Port nach außen steht in .env
+    port = int(os.environ.get("CROWCLOCK_INTERNAL_PORT") or s.get("port", 8080))
     log.info("Dashboard läuft auf http://%s:%s/%s", host, port, " (Demo-Daten)" if app.demo else "")
     srv = ThreadingHTTPServer((host, port), make_handler(app))
     srv.daemon_threads = True

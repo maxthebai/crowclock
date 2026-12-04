@@ -50,7 +50,7 @@ chmod 644 config.toml
 
 # Port der alten Installation übernehmen, falls dort geändert
 if [ ! -f .env ] && [ -f "$OLD/docker-compose.yml" ]; then
-  port=$(grep -oE '"?[0-9]+:8080"?' "$OLD/docker-compose.yml" | head -1 | tr -d '"' | cut -d: -f1 || true)
+  port=$(grep -oE '[0-9]+:[0-9]+' "$OLD/docker-compose.yml" | head -1 | cut -d: -f1 || true)
   if [ -n "${port:-}" ] && [ "$port" != "8080" ]; then echo "CROWCLOCK_PORT=$port" > .env; fi
 fi
 
@@ -61,7 +61,12 @@ if docker ps -a --format '{{.Names}}' | grep -qx epaper-dashboard; then
 fi
 
 say "Baue und starte den Server"
-docker compose up -d --build --remove-orphans
+if ! docker compose up -d --build --remove-orphans; then
+  echo >&2
+  echo "Start fehlgeschlagen. Ist der Port schon belegt, einen anderen festlegen, z. B.:" >&2
+  echo "  echo CROWCLOCK_PORT=9923 > $DIR/.env && $DIR/update.sh" >&2
+  exit 1
+fi
 docker image prune -f >/dev/null 2>&1 || true
 
 port=$(grep -s CROWCLOCK_PORT .env | cut -d= -f2 || true)
