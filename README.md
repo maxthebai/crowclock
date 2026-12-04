@@ -1,8 +1,8 @@
 # CrowClock
 
 E-Paper-Dashboard für das **Elecrow CrowPanel 5,79"** (792×272, ESP32-S3): Stundenplan aus WebUntis,
-Uhr, Wetter, Uptime-Monitore und **die Musik, die gerade auf dem Handy läuft** – steuerbar über den
-Drehschalter und die Tasten am Display.
+Uhr, Wetter, Uptime-Monitore, **die Musik, die gerade auf dem Handy läuft** – steuerbar über den
+Drehschalter und die Tasten am Display – und **große Erinnerungen** für Termine und tägliche Habits.
 
 ![Vorschau](docs/vorschau.png)
 
@@ -41,6 +41,20 @@ stale_min = 3
 check_s = 15            # bei laufender Musik fragt das Display so oft nach
 ```
 
+## Erinnerungen und Habits
+
+![Mitteilung](docs/mitteilung.png)
+
+- **Termine** aus Google Calendar (auch die, die du in Notion Calendar anlegst) erscheinen als große Mitteilung,
+  5 Minuten vor Beginn bis 10 Minuten danach. Dafür in `config.toml` unter `[calendar]` die geheime iCal-Adresse
+  eintragen: calendar.google.com → Einstellungen → Kalender auswählen → „Privatadresse im iCal-Format“.
+- **Habits** (`[[habits]]`, z. B. „Vokabeln lernen – Phase6“) erscheinen an Schultagen erst nach der letzten
+  Stunde, sonst ab `habits_free_day_from`, und bleiben stehen, bis du sie erledigst.
+- **Erledigt**: Drehknopf am Display drücken (solange eine Mitteilung zu sehen ist, steuert er nicht die Musik).
+  Danach zeichnet das Display einmal komplett neu. Im Browser geht es auch über `/api/dismiss`.
+
+Beispiele für alle Optionen stehen in `server/config.example.toml`.
+
 ## Android-App
 
 1. Auf dem Handy die neueste APK laden: [Releases → app-latest → CrowClock.apk](https://github.com/maxthebai/crowclock/releases/tag/app-latest)
@@ -68,7 +82,7 @@ Alternativ mit PlatformIO: `cd firmware && pio run -t upload`.
 
 | Taste | Kurz | Lang (1 s) |
 |---|---|---|
-| Drehschalter drücken | Play/Pause | – |
+| Drehschalter drücken | Play/Pause; bei einer Mitteilung: erledigt | – |
 | Drehschalter hoch/runter | Lauter/Leiser (gedrückt halten wiederholt) | – |
 | MENU | Vorheriger Titel | Voller Refresh |
 | EXIT | Nächster Titel | Info-Bildschirm |
@@ -84,7 +98,8 @@ Mit `#define BUTTON_ACTIONS 0` in `config.h` steuern die Tasten keine Musik (dan
 | `POST /api/control` `{"action":"play_pause\|next\|previous\|volume","delta":n}` | Display | Befehl für das Handy einreihen |
 | `POST /api/phone/state` | App | Titel, Interpret, Album, Position, Dauer, Lautstärke, Cover (Base64) |
 | `GET /api/phone/commands?wait=25` | App | Long-Poll: wartet auf Befehle |
-| `GET /api/status` | alle | Handy verbunden?, aktueller Titel, Fehler |
+| `GET /api/status` | alle | Handy verbunden?, aktueller Titel, offene Mitteilungen, Fehler |
+| `GET /api/dismiss` | Browser | oberste Mitteilung als erledigt markieren |
 | `GET /preview.png?mode=morning\|school\|free&at=…` | Browser | Vorschau |
 
 Alle Endpunkte verlangen `?token=…` (oder Header `X-Token`), wenn in der Konfiguration ein Token gesetzt ist.

@@ -9,3 +9,4 @@ services:
       CROWCLOCK_INTERNAL_PORT: "8080"
     volumes:
       - ./config.toml:/config/config.toml:ro
+      - ./data:/data

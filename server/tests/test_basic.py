@@ -117,6 +117,64 @@ def test_render_music():
     render.render(d, dt.datetime(2026, 11, 30, 9), {"display": {"right_widget": "music"}}, music={"m": None, "online": False})
 
 
+ICS = b"""BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:test
+BEGIN:VEVENT
+UID:a1
+DTSTART;TZID=Europe/Berlin:20261204T110000
+DTEND;TZID=Europe/Berlin:20261204T113000
+RRULE:FREQ=DAILY;COUNT=5
+SUMMARY:Vokabeln Franz\u00f6sisch
+END:VEVENT
+BEGIN:VEVENT
+UID:a2
+DTSTART:20261205T120000Z
+DTEND:20261205T130000Z
+SUMMARY:Weihnachtsmarkt
+LOCATION:Marktplatz
+END:VEVENT
+BEGIN:VEVENT
+UID:a3
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+SUMMARY:Ganzt\u00e4gig
+END:VEVENT
+END:VCALENDAR
+"""
+
+
+def test_calendar_and_reminders(tmp_path=None):
+    import tempfile
+    from zoneinfo import ZoneInfo
+    from dashboard.reminders import Reminders, parse_days
+    from dashboard.sources import calendar
+    ev = calendar.parse(ICS, "Max", ZoneInfo("Europe/Berlin"), dt.date(2026, 12, 4), dt.date(2026, 12, 7))
+    titles = [(e.title, e.start.strftime("%d %H:%M"), e.all_day) for e in ev]
+    assert ("Weihnachtsmarkt", "05 13:00", False) in titles  # UTC -> Berlin
+    assert sum(1 for t in titles if t[0].startswith("Vokabeln")) == 3  # 4., 5., 6. (Ende exklusiv)
+    assert parse_days("Mo-Fr") == {0, 1, 2, 3, 4} and parse_days("Sa,So") == {5, 6} and len(parse_days("täglich")) == 7
+
+    cfg = {"habits": [{"name": "Vokabeln lernen", "detail": "Phase6"}], "display": {"habits_free_day_from": "10:00"}}
+    r = Reminders(cfg, state_dir=tempfile.mkdtemp())
+    school = demo.school(dt.date(2026, 11, 30))
+    at = lambda t: r.current(dt.datetime.fromisoformat(t), ev, school)  # noqa: E731
+    assert at("2026-11-30T12:00") == []                         # Schultag, noch Unterricht
+    assert [n.kind for n in at("2026-11-30T14:30")] == ["habit"]  # nach Schulschluss
+    assert at("2026-12-05T09:00") == []                         # Samstag vor 10 Uhr
+    sat = at("2026-12-05T10:56")
+    assert [n.kind for n in sat] == ["event", "habit"] and sat[0].label == "TERMIN · IN 4 MIN"
+    r.dismiss(sat[0].key)
+    assert [n.kind for n in at("2026-12-05T11:01")] == ["habit"]
+    r.dismiss(at("2026-12-05T11:01")[0].key)
+    assert at("2026-12-05T11:02") == []
+    assert [n.kind for n in at("2026-12-06T11:20")] == ["habit"]  # nächster Tag: Habit neu, Termin vorbei
+    r2 = Reminders(cfg, state_dir=str(r.path.parent))            # gespeichert?
+    assert at("2026-12-05T11:02") == [] and r2.current(dt.datetime(2026, 12, 5, 11, 2), ev, school) == []
+    img, mode, _ = render.render(Data(), dt.datetime(2026, 12, 5, 10, 56), {}, notices=sat)
+    assert mode == "notice" and img.size == (792, 272)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

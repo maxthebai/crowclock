@@ -74,3 +74,13 @@ def media_state() -> dict:
     return {"app": "Spotify", "title": "Nachts auf der Autobahn (Radio Edit)", "artist": "Die Demo-Band",
             "album": "Beispielalbum", "state": "playing", "position_ms": 83_000, "duration_ms": 225_000,
             "volume": 45, "art_id": "demo", "art": base64.b64encode(buf.getvalue()).decode()}
+
+
+def events(today: dt.date) -> list:
+    from ..model import Event
+    at = lambda h, m: dt.datetime.combine(today, dt.time(h, m))  # noqa: E731
+    return [
+        Event("demo-1", "Vokabeln Französisch", at(11, 0), at(11, 30)),
+        Event("demo-2", "Chemie Übungen und Wiederholung", at(12, 0), at(12, 30)),
+        Event("demo-3", "Weihnachtsmarkt", at(17, 0), at(21, 0), location="Marktplatz Langenau"),
+    ]

@@ -17,6 +17,8 @@ timezone = "Europe/Berlin"
 morning_from = "05:30"
 # Rechtes Widget: "auto" = Musik, wenn auf dem Handy etwas läuft, sonst Uptime; "music"; "uptime"
 right_widget = "auto"
+# Habits ohne eigene Uhrzeit erscheinen an Tagen ohne Schule ab dieser Uhrzeit
+habits_free_day_from = "10:00"
 
 [untis]
 server = "rbgl.webuntis.com"
@@ -53,3 +55,31 @@ paused_keep_min = 30
 stale_min = 3
 # Bei laufender Musik fragt das Display alle so viele Sekunden nach (neuer Titel erscheint schneller)
 check_s = 15
+
+[calendar]
+# Termine aus Google Calendar (das zeigt auch Notion Calendar an), über die geheime iCal-Adresse:
+# calendar.google.com -> Einstellungen -> Kalender auswählen -> "Privatadresse im iCal-Format"
+# ics = [
+#   { name = "Max", url = "https://calendar.google.com/calendar/ical/.../private-.../basic.ics" },
+#   { name = "Familie", url = "https://calendar.google.com/calendar/ical/.../basic.ics" },
+# ]
+interval_min = 5
+
+[reminders]
+# Große Mitteilung für Termine: so viele Minuten vorher bis so viele Minuten nach Beginn
+enabled = true
+before_min = 5
+after_min = 10
+# Termine mit diesen Wörtern im Titel nie anzeigen
+ignore = []
+
+# Tägliche Habits: an Schultagen erst nach der letzten Stunde, sonst ab habits_free_day_from.
+# Bleiben stehen, bis du am Display den Drehknopf drückst.
+[[habits]]
+name = "Vokabeln lernen"
+detail = "Phase6"
+days = "täglich"          # z. B. "Mo-Fr", "Sa,So", "täglich"
+# after_school_min = 30   # erst 30 Minuten nach Schulschluss
+# from = "15:00"          # Uhrzeit an Tagen ohne Schule (sonst habits_free_day_from)
+# not_before = "14:00"    # nie vor dieser Uhrzeit
+# until = "21:00"         # danach nicht mehr anzeigen

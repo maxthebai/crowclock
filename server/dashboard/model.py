@@ -65,4 +65,26 @@ class Data:
     school: SchoolData | None = None
     weather: Weather | None = None
     monitors: list[Monitor] | None = None
+    events: list["Event"] | None = None
     errors: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class Event:
+    uid: str
+    title: str
+    start: dt.datetime
+    end: dt.datetime
+    all_day: bool = False
+    location: str = ""
+    calendar: str = ""
+
+
+@dataclass
+class Notice:
+    """Große Mitteilung auf dem Display (Termin-Erinnerung oder Habit)."""
+    key: str        # eindeutig, zum Wegdrücken
+    kind: str       # "event" | "habit"
+    title: str
+    subtitle: str = ""
+    label: str = ""

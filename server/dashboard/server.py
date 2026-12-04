@@ -26,8 +26,9 @@ from PIL import ImageChops
 
 from . import render
 from .media import MediaHub
+from .reminders import Reminders
 from .model import Data
-from .sources import demo, untis, uptime, weather
+from .sources import calendar, demo, untis, uptime, weather
 
 log = logging.getLogger("dashboard")
 
@@ -44,6 +45,7 @@ class Dashboard:
         self._cache_key = None
         self._cache = None
         self.hub = MediaHub(cfg)
+        self.reminders = Reminders(cfg)
         self.media_enabled = cfg.get("media", {}).get("enabled", True)
         if self.demo:
             self.hub.update_state(demo.media_state())
@@ -59,7 +61,7 @@ class Dashboard:
         try:
             value = fn()
             with self.lock:
-                setattr(self.data, {"untis": "school", "uptime": "monitors"}.get(name, name), value)
+                setattr(self.data, {"untis": "school", "uptime": "monitors", "calendar": "events"}.get(name, name), value)
                 self.data.errors.pop(name, None)
                 self._cache_key = None
             log.info("%s aktualisiert", name)
@@ -77,11 +79,14 @@ class Dashboard:
             self._source("untis", 60, lambda: demo.school(today))
             self._source("weather", 60, demo.weather)
             self._source("uptime", 1, lambda: demo.monitors(self.now()))
+            self._source("calendar", 60, lambda: demo.events(today))
             return
         if c.get("untis", {}).get("key"):
             self._source("untis", c["untis"].get("interval_min", 10), lambda: untis.fetch(c["untis"], today))
         if "weather" in c:
             self._source("weather", c["weather"].get("interval_min", 30), lambda: weather.fetch(c["weather"]))
+        if c.get("calendar", {}).get("ics"):
+            self._source("calendar", c["calendar"].get("interval_min", 5), lambda: calendar.fetch(c["calendar"], self.tz, today))
         if c.get("uptime", {}).get("api_key"):
             self._source("uptime", c["uptime"].get("interval_min", 5), lambda: uptime.fetch(c["uptime"], self.tz))
 
@@ -108,12 +113,14 @@ class Dashboard:
     def frame(self, now: dt.datetime | None = None, mode: str | None = None):
         live = now is None and mode is None
         now = now or self.now()
-        key = (now, mode, self.hub.version, self.hub.phone_online())
+        notices = self.reminders.current(now, self.data.events, self.data.school) if mode is None or mode == "notice" else []
+        key = (now, mode, self.hub.version, self.hub.phone_online(), tuple(n.key for n in notices))
         music = self.music(now)
         with self.lock:
             if key == self._cache_key:
                 return self._cache
-            img, m, clock = render.render(self.data, now, self.cfg, force_mode=mode, music=music)
+            img, m, clock = render.render(self.data, now, self.cfg, force_mode=None if mode == "notice" else mode,
+                                          music=music, notices=notices)
         h = hashlib.sha1(img.tobytes()).hexdigest()[:12]
         result = (img, m, clock, h, now)
         with self.lock:
@@ -126,6 +133,17 @@ class Dashboard:
         return result
 
     def control(self, action: str, delta: int = 0) -> dict:
+        # Ist eine große Mitteilung zu sehen, drückt der Drehknopf sie weg statt Play/Pause
+        if action in ("play_pause", "dismiss"):
+            notices = self.reminders.current(self.now(), self.data.events, self.data.school)
+            if notices:
+                self.reminders.dismiss(notices[0].key)
+                with self.lock:
+                    self._cache_key = None
+                log.info("Mitteilung erledigt: %s", notices[0].title)
+                return {"ok": True, "dismissed": notices[0].title}
+            if action == "dismiss":
+                return {"ok": True, "dismissed": None}
         res = self.hub.control(action, delta)
         log.info("Steuerung: %s %s -> %s", action, delta or "", res)
         return res
@@ -161,7 +179,7 @@ PAGE = """<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewp
 max-width:100%;image-rendering:pixelated}}h2{{font-size:15px;margin:24px 0 8px}}code{{background:#fff;padding:2px 4px}}</style>
 <h1 style="font-size:20px">E-Paper-Dashboard {demo}</h1>
 <p>Modus jetzt: <b>{mode}</b> · Hash <code>{hash}</code> · {time}</p>
-<p>Handy: <b>{phone}</b>{track}</p>{errors}
+<p>Handy: <b>{phone}</b>{track}</p>{notices}{errors}
 <img src="image.png{tq}" width="792" height="272" alt="Aktuelles Bild">
 <h2>Vorschau: Morgens</h2><img src="preview.png?mode=morning{ta}" width="792" height="272" alt="Morgens">
 <h2>Vorschau: Unterricht</h2><img src="preview.png?mode=school{ta}" width="792" height="272" alt="Unterricht">
@@ -225,14 +243,18 @@ def make_handler(app: Dashboard):
                     ms = app.hub.status()
                     phone = "verbunden" if ms["phone_online"] else "nicht verbunden"
                     track = f" · {html.escape(ms['title'])}" if ms["title"] else ""
+                    ns = app.reminders.current(app.now(), app.data.events, app.data.school)
+                    notices = (f"<p>Mitteilung: <b>{html.escape(ns[0].title)}</b> · <a href='api/dismiss{tq}'>erledigt</a></p>"
+                               if ns else "")
                     body = PAGE.format(demo="(Demo-Daten)" if app.demo else "", mode=mode, hash=h, phone=phone, track=track,
+                                       notices=notices,
                                        time=now.strftime("%d.%m.%Y %H:%M"), errors=errs, tq=tq, ta=ta)
                     return self.send(body.encode(), "text/html; charset=utf-8")
                 if u.path == "/meta.json":
                     return self.send(json.dumps(app.meta(q.get("since"))).encode(), "application/json")
                 if u.path in ("/image.png", "/image.bin", "/preview.png"):
                     at = dt.datetime.fromisoformat(q["at"]) if "at" in q else None
-                    mode = q.get("mode") if q.get("mode") in ("morning", "school", "free") else None
+                    mode = q.get("mode") if q.get("mode") in ("morning", "school", "free", "notice") else None
                     if u.path == "/preview.png" and at is None and mode:
                         at = _example_time(app, mode)
                     img, m, clock, h, _ = app.frame(at, mode) if (at or mode) else app.frame()
@@ -249,8 +271,12 @@ def make_handler(app: Dashboard):
                     return self.json({"commands": app.hub.wait_commands(wait)})
                 if u.path == "/api/control":  # zum Testen im Browser: /api/control?action=next
                     return self.json(app.control(q.get("action", ""), int(q.get("delta", 0) or 0)))
+                if u.path == "/api/dismiss":  # Mitteilung wegdrücken, auch aus dem Browser
+                    return self.json(app.control("dismiss"))
                 if u.path == "/api/status":
-                    return self.json({"media": app.hub.status(), "errors": dict(app.data.errors)})
+                    notices = app.reminders.current(app.now(), app.data.events, app.data.school)
+                    return self.json({"media": app.hub.status(), "errors": dict(app.data.errors),
+                                      "notices": [n.title for n in notices]})
                 self.send(b"not found", "text/plain", 404)
             except Exception as e:  # noqa: BLE001
                 traceback.print_exc()

@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from . import modes
-from .model import Data, Lesson, Monitor, Weather
+from .model import Data, Lesson, Monitor, Notice, Weather
 
 W, H = 792, 272
 BLACK, WHITE = 0, 255
@@ -458,10 +458,38 @@ def free_left(p: Pen, x, y, w, h, now: dt.datetime, st: modes.State):
     p.text(x + pad + bw + 10, y + 204, p.fit(line, font("reg", 13), w - 2 * pad - bw - 10), font("reg", 13))
 
 
+def w_notice(p: Pen, notices: list[Notice], now: dt.datetime):
+    """Große Mitteilung über den ganzen Bildschirm (hell, mit kräftigem Rahmen)."""
+    n = notices[0]
+    p.box(4, 4, W - 8, H - 8, width=4)
+    pad = 28
+    p.label(pad, 34, n.label or ("TERMIN" if n.kind == "event" else "ERINNERUNG"), size=13, spacing=2)
+    p.text(W - pad, 34, _hm(now), font("disp", 28), anchor="rm")
+    # Titel: so groß wie möglich, zur Not zweizeilig
+    maxw = W - 2 * pad
+    f = p.biggest(n.title, "disp", (68, 60, 52, 46), maxw)
+    lines = [n.title] if p.width(n.title, f) <= maxw else _wrap(p, n.title, font("disp", 44), maxw, 2)
+    if len(lines) > 1:
+        f = font("disp", 44)
+    y = 122 if len(lines) == 1 else 98
+    for line in lines:
+        p.text(pad - 2, y, line, f)
+        y += 50
+    if n.subtitle:
+        p.text(pad, 186 if len(lines) == 1 else 196, p.fit(n.subtitle, font("semi", 20), maxw), font("semi", 20))
+    # Hinweis unten
+    p.hline(pad, W - pad, 226, 2)
+    p.d.ellipse([pad, 238, pad + 16, 254], outline=BLACK, width=2)
+    p.d.ellipse([pad + 5, 243, pad + 11, 249], fill=BLACK)
+    p.text(pad + 26, 246, "Drehknopf drücken = erledigt", font("reg", 14))
+    if len(notices) > 1:
+        p.text(W - pad, 246, f"+{len(notices) - 1} weitere", font("semi", 14), anchor="rm")
+
+
 # ---------------------------------------------------------------- Layouts
 
 def render(data: Data, now: dt.datetime, cfg: dict, force_mode: str | None = None,
-           music: dict | None = None):
+           music: dict | None = None, notices: list[Notice] | None = None):
     """Gibt (Bild im Modus "1", Modus, Uhr-Bereich (x, y, w, h)) zurück."""
     img = Image.new("L", (W, H), WHITE)
     p = Pen(img)
@@ -469,6 +497,10 @@ def render(data: Data, now: dt.datetime, cfg: dict, force_mode: str | None = Non
     place = cfg.get("weather", {}).get("name", "")
     st = modes.decide(data.school, now, morning_from)
     mode = force_mode or st.mode
+    if notices and not force_mode:
+        w_notice(p, notices, now)
+        bw = img.point(lambda v: 0 if v < 128 else 255).convert("1")
+        return bw, "notice", (W - 140, 10, 130, 50)
     err = data.errors
     pick = cfg.get("display", {}).get("right_widget", "auto")
     show_music = pick == "music" or (pick == "auto" and music is not None and music.get("m") is not None)

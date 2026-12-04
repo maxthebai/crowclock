@@ -47,6 +47,7 @@ if [ ! -f config.toml ]; then
   fi
 fi
 chmod 644 config.toml
+mkdir -p data && chmod 777 data   # hier merkt sich der Server, welche Erinnerungen erledigt sind
 
 # Port der alten Installation übernehmen, falls dort geändert
 if [ ! -f .env ] && [ -f "$OLD/docker-compose.yml" ]; then
