@@ -47,7 +47,9 @@ if [ ! -f config.toml ]; then
   fi
 fi
 chmod 644 config.toml
-mkdir -p data && chmod 777 data   # hier merkt sich der Server, welche Erinnerungen erledigt sind
+mkdir -p data   # hier merkt sich der Server, welche Erinnerungen erledigt sind
+# data/ kann Docker (root) gehören – dann mit sudo, und ein Fehler hier bricht das Update nicht ab
+chmod 777 data 2>/dev/null || sudo chmod 777 data 2>/dev/null || echo "Hinweis: Rechte von $DIR/data nicht änderbar (sudo chown -R \$USER $DIR/data)" >&2
 
 # Port der alten Installation übernehmen, falls dort geändert
 if [ ! -f .env ] && [ -f "$OLD/docker-compose.yml" ]; then
