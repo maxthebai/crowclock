@@ -26,6 +26,7 @@ from PIL import ImageChops
 
 from . import render
 from .media import MediaHub
+from .oepl import OeplPusher
 from .reminders import Reminders
 from .model import Data
 from .sources import calendar, demo, untis, uptime, weather
@@ -49,6 +50,8 @@ class Dashboard:
         self.media_enabled = cfg.get("media", {}).get("enabled", True)
         if self.demo:
             self.hub.update_state(demo.media_state())
+        # OpenEPaperLink-Preisschilder (optional, [oepl] in config.toml)
+        self.oepl = OeplPusher(self) if cfg.get("oepl", {}).get("enabled") else None
 
     def now(self) -> dt.datetime:
         return dt.datetime.now(self.tz).replace(tzinfo=None, second=0, microsecond=0)
@@ -184,7 +187,7 @@ max-width:100%;image-rendering:pixelated}}h2{{font-size:15px;margin:24px 0 8px}}
 <h2>Vorschau: Morgens</h2><img src="preview.png?mode=morning{ta}" width="792" height="272" alt="Morgens">
 <h2>Vorschau: Unterricht</h2><img src="preview.png?mode=school{ta}" width="792" height="272" alt="Unterricht">
 <h2>Vorschau: Freizeit</h2><img src="preview.png?mode=free{ta}" width="792" height="272" alt="Freizeit">
-<p>Andere Uhrzeit testen: <code>preview.png?at=2026-12-01T09:40</code></p></html>"""
+<p>Andere Uhrzeit testen: <code>preview.png?at=2026-12-01T09:40</code></p>{oepl}</html>"""
 
 
 def make_handler(app: Dashboard):
@@ -246,8 +249,16 @@ def make_handler(app: Dashboard):
                     ns = app.reminders.current(app.now(), app.data.events, app.data.school)
                     notices = (f"<p>Mitteilung: <b>{html.escape(ns[0].title)}</b> · <a href='api/dismiss{tq}'>erledigt</a></p>"
                                if ns else "")
+                    oepl = ""
+                    if app.oepl:
+                        oepl = "<h2>Preisschilder (OpenEPaperLink)</h2>" + "".join(
+                            f"<p><b>{html.escape(t['name'] or t['mac'])}</b> · <code>{t['mac']}</code> · "
+                            f"{'gesendet ' + t['sent'] if t['sent'] else 'noch nicht gesendet'}"
+                            f"{' · <span style=color:#b00>' + html.escape(t['error']) + '</span>' if t['error'] else ''}<br>"
+                            f"<img src='oepl.png?tag={t['mac']}{ta}' style='margin-top:6px' alt='Schild'></p>"
+                            for t in app.oepl.status()["tags"]) + f"<p><a href='api/oepl/push{tq}'>Jetzt an alle Schilder senden</a></p>"
                     body = PAGE.format(demo="(Demo-Daten)" if app.demo else "", mode=mode, hash=h, phone=phone, track=track,
-                                       notices=notices,
+                                       notices=notices, oepl=oepl,
                                        time=now.strftime("%d.%m.%Y %H:%M"), errors=errs, tq=tq, ta=ta)
                     return self.send(body.encode(), "text/html; charset=utf-8")
                 if u.path == "/meta.json":
@@ -264,6 +275,22 @@ def make_handler(app: Dashboard):
                     buf = io.BytesIO()
                     img.save(buf, "PNG")
                     return self.send(buf.getvalue(), "image/png", headers=hdr)
+                if u.path == "/oepl.png":  # Vorschau eines Preisschilds: ?tag=<MAC oder Nummer>&view=...&at=...
+                    if not app.oepl:
+                        return self.send(b"[oepl] ist nicht aktiviert", "text/plain", 404)
+                    tag = app.oepl.tag(q.get("tag"))
+                    if tag is None:
+                        return self.send(b"Schild nicht in der Konfiguration", "text/plain", 404)
+                    at = dt.datetime.fromisoformat(q["at"]) if "at" in q else None
+                    img, view = app.oepl.frame(tag, at, q.get("view"))
+                    buf = io.BytesIO()
+                    img.save(buf, "PNG")
+                    return self.send(buf.getvalue(), "image/png", headers={"X-View": view})
+                if u.path == "/api/oepl/push":  # alle Schilder sofort neu schicken
+                    if not app.oepl:
+                        return self.json({"ok": False, "error": "[oepl] ist nicht aktiviert"}, 404)
+                    app.oepl.push_once(force=True)
+                    return self.json(app.oepl.status())
                 if u.path == "/healthz":
                     return self.send(b"ok", "text/plain")
                 if u.path == "/api/phone/commands":
@@ -276,7 +303,8 @@ def make_handler(app: Dashboard):
                 if u.path == "/api/status":
                     notices = app.reminders.current(app.now(), app.data.events, app.data.school)
                     return self.json({"media": app.hub.status(), "errors": dict(app.data.errors),
-                                      "notices": [n.title for n in notices]})
+                                      "notices": [n.title for n in notices],
+                                      "oepl": app.oepl.status() if app.oepl else None})
                 self.send(b"not found", "text/plain", 404)
             except Exception as e:  # noqa: BLE001
                 traceback.print_exc()
@@ -311,6 +339,9 @@ def main():
     app = Dashboard(cfg)
     app.refresh()
     threading.Thread(target=app.loop, daemon=True).start()
+    if app.oepl:
+        threading.Thread(target=app.oepl.loop, daemon=True).start()
+        log.info("OpenEPaperLink: %d Schild(er), Access Point %s", len(app.oepl.tags), app.oepl.ap)
     s = cfg.get("server", {})
     host = s.get("host", "0.0.0.0")
     # In Docker legt docker-compose.yml den internen Port fest; der Port nach außen steht in .env

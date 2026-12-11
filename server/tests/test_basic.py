@@ -175,6 +175,34 @@ def test_calendar_and_reminders(tmp_path=None):
     assert mode == "notice" and img.size == (792, 272)
 
 
+def test_oepl_tag_views():
+    from dashboard import oepl
+    from dashboard.model import Notice
+    data = Data(school=demo.school(dt.date(2026, 11, 30)), weather=demo.weather())
+    tag = {"mac": "0000028328493B17"}
+    view = lambda t, n=None: oepl.render_tag(data, dt.datetime.fromisoformat(t), {}, tag, n)  # noqa: E731
+    img, v = view("2026-11-30T07:00")
+    assert v == "timetable" and img.size == (296, 128) and img.mode == "RGB"
+    colors = {c for _, c in img.getcolors(1 << 16)}
+    assert colors <= {(255, 255, 255), (0, 0, 0), (255, 0, 0)} and (255, 0, 0) in colors
+    assert view("2026-11-30T09:00")[1] == "now"
+    assert view("2026-11-30T15:00")[1] == "timetable"      # morgen ist Schule -> Plan für morgen
+    assert view("2026-12-05T10:00")[1] == "weather"        # Samstag
+    assert view("2026-11-30T09:00", [Notice("k", "habit", "Vokabeln lernen", "Phase6")])[1] == "notice"
+    # gleiche Minute im Unterricht ohne Änderung -> gleiches Bild (keine unnötigen Updates)
+    assert view("2026-11-30T09:00")[0].tobytes() == view("2026-11-30T09:01")[0].tobytes()
+
+
+def test_oepl_upload_format():
+    from dashboard import oepl
+    assert oepl.norm_mac("00:00:02:83:28:49:3B:17") == "0000028328493B17"
+    assert oepl.norm_mac("02c6a91fba37") == "000002C6A91FBA37"
+    body, ctype = oepl.multipart({"mac": "AB", "dither": "0"}, "file", "x.png", b"PNGDATA")
+    boundary = ctype.split("boundary=")[1]
+    assert body.startswith(f"--{boundary}".encode()) and body.endswith(f"--{boundary}--\r\n".encode())
+    assert b'name="mac"\r\n\r\nAB\r\n' in body and b'filename="x.png"' in body and b"PNGDATA" in body
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

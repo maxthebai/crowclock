@@ -83,3 +83,25 @@ days = "täglich"          # z. B. "Mo-Fr", "Sa,So", "täglich"
 # from = "15:00"          # Uhrzeit an Tagen ohne Schule (sonst habits_free_day_from)
 # not_before = "14:00"    # nie vor dieser Uhrzeit
 # until = "21:00"         # danach nicht mehr anzeigen
+
+# OpenEPaperLink-Preisschilder (z. B. SoluM 2,9" schwarz/weiß/rot). CrowClock zeichnet pro Schild ein
+# eigenes Bild und schickt es an den Access Point – nur wenn sich der Inhalt ändert (schont die Batterie).
+# Vorschau im Browser: http://<PI-IP>:8080/oepl.png?tag=0  (oder ?tag=<MAC>&view=timetable&at=2026-12-14T07:10)
+[oepl]
+enabled = false
+# Access Point: oepl-multihub aus docker-compose.yml = "http://oepl-hub:8081", sonst die IP eines normalen OEPL-APs
+ap = "http://oepl-hub:8081"
+# so oft (Sekunden) prüft CrowClock, ob sich ein Bild geändert hat
+check_s = 60
+
+# Ein Eintrag pro Schild. MAC steht auf dem Schild-Display bzw. im Web-Interface des Access Points.
+# view: "auto" (Mitteilung > Jetzt/Danach im Unterricht > Stundenplan morgens und am Vorabend > Wetter),
+#       "timetable", "now" oder "weather"
+# [[oepl.tags]]
+# name = "Schreibtisch"
+# mac = "00:00:02:83:28:49:3B:17"
+# view = "auto"
+# width = 296             # 2,9"-Schild; andere Größen hier anpassen
+# height = 128
+# plan_days = 1           # Stundenplan des nächsten Schultags zeigen, wenn er höchstens so viele Tage entfernt ist
+# notices = true          # Termin-/Habit-Mitteilungen auch auf dem Schild

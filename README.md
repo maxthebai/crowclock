@@ -55,6 +55,35 @@ check_s = 15            # bei laufender Musik fragt das Display so oft nach
 
 Beispiele für alle Optionen stehen in `server/config.example.toml`.
 
+## Preisschilder (OpenEPaperLink)
+
+CrowClock kann zusätzlich E-Paper-Preisschilder mit [OpenEPaperLink](https://openepaperlink.de)-Firmware
+beschreiben (gebaut für SoluM 2,9", 296×128, schwarz/weiß/rot). Jedes Schild bekommt ein eigenes,
+kleines Layout: morgens den Stundenplan, im Unterricht „Jetzt/Danach“, am Vorabend den Plan für morgen,
+sonst Datum und Wetter, dazu Termin- und Habit-Mitteilungen. Ausfälle, KAs und Vertretungen sind rot.
+Ein Bild wird nur geschickt, wenn sich der Inhalt ändert – eine minutengenaue Uhr gibt es deshalb nicht.
+
+Als Access Point reicht **ein einzelner ESP32-C6** zusammen mit [oepl-multihub](https://github.com/ScuttleSE/oepl-multihub),
+das als zweiter Container neben CrowClock läuft:
+
+1. **C6 flashen:** In Chrome/Edge `https://scuttlese.github.io/oepl-multihub/` öffnen, C6 per USB anschließen,
+   **Install** (findet der Browser ihn nicht: BOOT halten und einstecken), danach WLAN eintragen.
+   Die IP des C6 im Router nachsehen.
+2. **Auf dem Pi** in `~/crowclock/.env`:
+   ```
+   COMPOSE_PROFILES=oepl
+   OEPL_HUB=192.168.10.57@25
+   ```
+   (IP des C6, `@25` = 802.15.4-Kanal, möglichst weit weg von Zigbee/Thread).
+3. In `config.toml` den Abschnitt `[oepl]` aktivieren und pro Schild einen `[[oepl.tags]]`-Eintrag mit der MAC
+   anlegen (Vorlage in `server/config.example.toml`), dann `~/crowclock/update.sh`.
+4. Schilder einschalten. Sie melden sich beim Hub (Web-Interface: `http://<PI-IP>:8081`); spätestens nach
+   `check_s` Sekunden schickt CrowClock das erste Bild. Status und Vorschau stehen auf `http://<PI-IP>:8080/`,
+   sofort senden: `/api/oepl/push`.
+
+Ein normaler OpenEPaperLink-AP funktioniert genauso: dann `COMPOSE_PROFILES` weglassen und unter `[oepl]`
+`ap = "http://<IP des APs>"` eintragen.
+
 ## Android-App
 
 1. Auf dem Handy die neueste APK laden: [Releases → app-latest → CrowClock.apk](https://github.com/maxthebai/crowclock/releases/tag/app-latest)
@@ -101,6 +130,8 @@ Mit `#define BUTTON_ACTIONS 0` in `config.h` steuern die Tasten keine Musik (dan
 | `GET /api/status` | alle | Handy verbunden?, aktueller Titel, offene Mitteilungen, Fehler |
 | `GET /api/dismiss` | Browser | oberste Mitteilung als erledigt markieren |
 | `GET /preview.png?mode=morning\|school\|free&at=…` | Browser | Vorschau |
+| `GET /oepl.png?tag=<MAC\|Nr>&view=…&at=…` | Browser | Vorschau eines Preisschilds |
+| `GET /api/oepl/push` | Browser | alle Preisschilder sofort neu senden |
 
 Alle Endpunkte verlangen `?token=…` (oder Header `X-Token`), wenn in der Konfiguration ein Token gesetzt ist.
 
